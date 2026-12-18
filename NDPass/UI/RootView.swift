@@ -52,7 +52,8 @@ struct RootView: View {
         await FilmWidget.refresh(live)
     }
     @State private var sharedAdded = 0
-    @State private var tab = 0
+    // `-shot-tab N` (launch argument, read as a default) opens on tab N for the CI screenshots.
+    @State private var tab = UserDefaults.standard.integer(forKey: "shot-tab")
     @State private var doorGroup: UUID?
     @Environment(\.scenePhase) private var phase
 
