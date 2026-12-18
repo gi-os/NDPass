@@ -1,0 +1,32 @@
+name: Duo screenshots
+
+# Branch only: screenshots of the demo tickets on the iPhone Duo simulator. Publishes nothing.
+on:
+  push:
+    branches: [claude/duo-screenshots]
+
+jobs:
+  shots:
+    runs-on: xcode-27
+    timeout-minutes: 50
+    env:
+      DUO_SHOTS: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: gi-os/.github
+          path: .gios
+      - name: Select Xcode
+        run: bash .gios/ios/ci/kit.sh select-xcode
+      - name: Generate project
+        run: bash .gios/ios/ci/kit.sh generate
+      - name: Screenshots
+        run: bash ci/screenshots.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: duo-screenshots
+          path: /tmp/gios-shots
+          retention-days: 14
+          if-no-files-found: ignore

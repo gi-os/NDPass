@@ -2,6 +2,7 @@
 # Portfolio screenshots on the iPhone Duo simulator (and a Pro Max), with the demo tickets.
 # Overrides the kit's screenshots step on this branch only. PNGs go to /tmp/gios-shots.
 set -uo pipefail
+[ "${DUO_SHOTS:-}" = 1 ] || { echo "Duo screenshots run in their own workflow"; exit 0; }
 source ci/app.env
 OUT=/tmp/gios-shots
 DD=/tmp/gios-dd
@@ -12,6 +13,14 @@ for a in "$DD"/Build/Products/*-iphonesimulator/*.app; do
   [ -d "$a" ] || continue
   [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$a/Info.plist" 2>/dev/null)" = "$BID" ] && APP="$a" && break
 done
+if [ -z "$APP" ]; then
+  echo "Building for the simulator"
+  xcodebuild build -project "${PROJECT:-$SCHEME}.xcodeproj" -scheme "$SCHEME" -destination "generic/platform=iOS Simulator" \
+    -derivedDataPath "$DD" CODE_SIGNING_ALLOWED=NO -quiet 2>&1 | tail -30
+  for a in "$DD"/Build/Products/*-iphonesimulator/*.app; do
+    case "$a" in *-Runner.app) ;; *) [ -d "$a" ] && APP="$a" && break ;; esac
+  done
+fi
 [ -n "$APP" ] || { echo "No simulator build of $BID in $DD"; exit 1; }
 xcrun simctl list devices available | grep -iE "duo|fold|pro max" || true
 pick() { # newest available simulator whose name matches $1
@@ -31,7 +40,10 @@ run() { # label device-udid
   [ -n "$DEV" ] || { echo "::warning::No simulator for $L"; return 0; }
   echo "Simulator for $L: $(xcrun simctl list devices | grep -m1 "$DEV" | sed 's/^ *//')"
   xcrun simctl boot "$DEV" >/dev/null 2>&1 || true
-  xcrun simctl bootstatus "$DEV" -b >/dev/null
+  xcrun simctl bootstatus "$DEV" -b >/dev/null 2>&1 & bp=$!
+  for i in $(seq 1 150); do kill -0 $bp 2>/dev/null || break; sleep 5; done
+  kill $bp 2>/dev/null || true
+  xcrun simctl list devices | grep "$DEV" || true
   xcrun simctl status_bar "$DEV" override --time 9:41 --batteryState charged --batteryLevel 100 \
     --cellularMode active --cellularBars 4 --wifiBars 3 >/dev/null 2>&1 || true
   xcrun simctl ui "$DEV" appearance dark >/dev/null 2>&1 || true
@@ -53,6 +65,5 @@ run() { # label device-udid
   xcrun simctl shutdown "$DEV" >/dev/null 2>&1 || true
 }
 run duo "$(pick 'duo|fold')"
-run phone "$(pick 'pro max')"
 ls -la "$OUT"
 ls "$OUT"/*.png >/dev/null 2>&1 || { echo "No screenshots taken"; exit 1; }
